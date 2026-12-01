@@ -102,7 +102,6 @@ public class NetworkDisconnectHandler : MonoBehaviour
                 }
             }
 
-            // Punto de salida único: lo usan desconexiones, el menú de pausa y el fin de partida.
             await CloseOrLeaveSessionsAsync();
 
             if (NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening)

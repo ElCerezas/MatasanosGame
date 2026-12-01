@@ -9,7 +9,6 @@ public class GameManager : NetworkBehaviour
     [SerializeField] private List<GameObject> m_SpawnPositions = new List<GameObject>();
     private int currentSpawnIndex = 0;
 
-    // true desde que el lobby lanza la partida hasta volver al menú. Bloquea nuevas conexiones.
     public static bool MatchInProgress = false;
 
     bool isCursorLocked = true;
@@ -29,16 +28,7 @@ public class GameManager : NetworkBehaviour
         GameObject[] spawnPoints = GameObject.FindGameObjectsWithTag("SpawnPoint");
         int spawnIndex = 0;
 
-        // También los que hicieron timeout: si no, entran a la partida sin personaje.
-        var clientsToSpawn = new List<ulong>(clientsCompleted);
-        if (clientsTimedOut != null)
-        {
-            foreach (ulong id in clientsTimedOut)
-            {
-                if (!clientsToSpawn.Contains(id) && NetworkManager.ConnectedClients.ContainsKey(id))
-                    clientsToSpawn.Add(id);
-            }
-        }
+        var clientsToSpawn = GetClientsToSpawn(clientsCompleted, clientsTimedOut, id => NetworkManager.ConnectedClients.ContainsKey(id));
 
         foreach (ulong clientId in clientsToSpawn)
         {
@@ -56,9 +46,33 @@ public class GameManager : NetworkBehaviour
         }
     }
 
+    public static bool ShouldRejectConnection(bool matchInProgress, ulong clientId, ulong serverClientId)
+    {
+        return matchInProgress && clientId != serverClientId;
+    }
+
+    public static List<ulong> GetClientsToSpawn(IEnumerable<ulong> clientsCompleted, IEnumerable<ulong> clientsTimedOut, System.Func<ulong, bool> isStillConnected)
+    {
+        var result = new List<ulong>();
+        if (clientsCompleted != null)
+        {
+            foreach (ulong id in clientsCompleted)
+                if (!result.Contains(id)) result.Add(id);
+        }
+        if (clientsTimedOut != null)
+        {
+            foreach (ulong id in clientsTimedOut)
+            {
+                if (result.Contains(id)) continue;
+                if (isStillConnected == null || isStillConnected(id)) result.Add(id);
+            }
+        }
+        return result;
+    }
+
     private void ApproveConnection(NetworkManager.ConnectionApprovalRequest request, NetworkManager.ConnectionApprovalResponse response)
     {
-        if (MatchInProgress && request.ClientNetworkId != NetworkManager.ServerClientId)
+        if (ShouldRejectConnection(MatchInProgress, request.ClientNetworkId, NetworkManager.ServerClientId))
         {
             response.Approved = false;
             response.Reason = "La partida ya ha empezado.";
@@ -83,8 +97,7 @@ public class GameManager : NetworkBehaviour
     }
     private void SpawnPlayerWithDefaultLogic(ulong clientID)
     {
-        // Respaldo por si ConnectionApproval está desactivado en el NetworkManager.
-        if (MatchInProgress && clientID != NetworkManager.ServerClientId)
+        if (ShouldRejectConnection(MatchInProgress, clientID, NetworkManager.ServerClientId))
         {
             NetworkManager.DisconnectClient(clientID, "La partida ya ha empezado.");
             return;

@@ -46,7 +46,6 @@ public class PlayerInteractor : NetworkBehaviour
 
     void Update()
     {
-        // Si el objeto que sostenía se destruyó (venda usada, bolsa explotada...), se suelta en local.
         if (IsOwner && currentlyGrabbedItem != null && (currentlyGrabbedItem as UnityEngine.Object) == null)
             ClearGrabState();
 

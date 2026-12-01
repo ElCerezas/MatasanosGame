@@ -12,8 +12,6 @@ public class Venda : NetworkBehaviour
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     void DespawnVendaServerRpc()
     {
-        // NetworkObject se obtiene aquí: en el servidor no se ha llamado a PonerVenda,
-        // y varios peers pueden pedirlo a la vez.
         if (NetworkObject != null && NetworkObject.IsSpawned)
             NetworkObject.Despawn();
     }

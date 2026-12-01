@@ -136,7 +136,6 @@ public class BloodBag : NetworkBehaviour
             }
         }
 
-        // El cooldown se usa en OnCollisionEnter, que corre en el dueño (puede ser un cliente).
         if (collisionCooldown > 0) collisionCooldown -= Time.deltaTime;
 
         if (!IsServer) return;
@@ -196,7 +195,6 @@ public class BloodBag : NetworkBehaviour
 
     private void OnCollisionEnter(Collision collision)
     {
-        // Solo el dueño simula la bolsa: evita explosiones fantasma o duplicadas en otros peers.
         if (!IsSpawned || !IsOwner) return;
 
         float impactVelocity = Mathf.Max(rb.linearVelocity.magnitude, collision.relativeVelocity.magnitude);

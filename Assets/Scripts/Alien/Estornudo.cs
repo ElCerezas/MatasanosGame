@@ -79,7 +79,6 @@ public class Estornudo : NetworkBehaviour
 
     private IEnumerator EndVFXAfterDelay()
     {
-        // Se apaga siempre desde el servidor, golpee o no a alguien.
         yield return new WaitForSeconds(particlesDuration);
         EstornudoEndVFXClientRpc();
     }
@@ -98,7 +97,6 @@ public class Estornudo : NetworkBehaviour
             stateManager.EnterRagdollPublic(ragdollDuration);
         }
 
-        // Solo el dueño simula ese Rigidbody; en el resto de peers es kinemático y lo mueve la red.
         if (targetRb != null && targetNetObj.IsOwner)
         {
             targetRb.isKinematic = false;

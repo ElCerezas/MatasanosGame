@@ -130,7 +130,6 @@ public class MixerMachine : PoweredDevice, IGuiaEntryProvider
         base.OnNetworkDespawn();
     }
 
-    // Handlers con nombre: una lambda nueva en el -= no coincide con la del += y no desuscribe nada.
     void OnComponentAChanged(int previous, int current) => OnComponentChanged(0, current);
     void OnComponentBChanged(int previous, int current) => OnComponentChanged(1, current);
     void OnComponentCChanged(int previous, int current) => OnComponentChanged(2, current);
@@ -262,7 +261,6 @@ public class MixerMachine : PoweredDevice, IGuiaEntryProvider
 
     IEnumerator LerpTubeFill(int index, float targetFill, float duration)
     {
-        // .material crea una instancia por tubo; con sharedMaterial los tres tubos (y el asset) compartían el nivel.
         Material mat = tubes[index].material;
         float initialFill = mat.GetFloat("_FillAmount");
         float elapsed = 0f;

@@ -62,7 +62,6 @@ public class PhysicalItem : NetworkBehaviour, IGrabbable
 
         foreach (ulong clientId in brokenGrabs)
         {
-            // Se quita ya en local para no reenviar el RPC en cada FixedUpdate hasta que llegue la confirmación.
             grabbers.Remove(clientId);
             RequestDropServerRpc(clientId, true);
         }
@@ -121,8 +120,6 @@ public class PhysicalItem : NetworkBehaviour, IGrabbable
         PlayerInteractor interactor = playerNetObj.GetComponent<PlayerInteractor>();
         if (interactor == null) return;
 
-        // El desenganche de la SnapZone ya lo hizo el servidor en RequestGrabServerRpc
-        // y llega a los clientes por UnsnapClientRpc.
         grabbers.TryAdd(clientId, interactor.holdPoint);
     }
 
@@ -135,7 +132,6 @@ public class PhysicalItem : NetworkBehaviour, IGrabbable
         RequestDropServerRpc(clientId, false);
     }
 
-    // forced = el objeto se soltó solo (distancia, jugador desconectado), no porque el jugador pulsara soltar.
     [ServerRpc(RequireOwnership = false)]
     private void RequestDropServerRpc(ulong clientId, bool forced)
     {
@@ -149,7 +145,6 @@ public class PhysicalItem : NetworkBehaviour, IGrabbable
     {
         grabbers.Remove(clientId);
 
-        // Avisa al jugador afectado para que baje las manos y deje de creer que lo sostiene.
         if (forced) PlayerInteractor.NotifyLocalReleased(clientId, NetworkObjectId);
     }
 

@@ -48,9 +48,19 @@ public class InyeccionItem : NetworkBehaviour
     public void FillFrom(MixerFlask flask)
     {
         if (flask == null) return;
-        if (inyeccionType != LiquidType.Empty || flask.liquid.Value == LiquidType.Empty) return;
+        if (!CanFill(inyeccionType, flask.liquid.Value)) return;
 
         FillServerRpc(flask.NetworkObject);
+    }
+
+    public static bool CanFill(LiquidType syringe, LiquidType flask)
+    {
+        return syringe == LiquidType.Empty && flask != LiquidType.Empty;
+    }
+
+    public static bool CanInject(LiquidType syringe)
+    {
+        return syringe != LiquidType.Empty;
     }
 
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
@@ -58,7 +68,7 @@ public class InyeccionItem : NetworkBehaviour
     {
         if (NetworkManager.Singleton.SpawnManager.SpawnedObjects.TryGetValue(playerNetObjId, out var obj))
         {
-            if (inyeccionType == LiquidType.Empty) return; // ya se usó (otro peer llegó antes)
+            if (!CanInject(inyeccionType)) return;
             if (obj.TryGetComponent<PlayerStateManager>(out var playerState))
             {
                 playerState.ReceiveInjectionServerRpc((int)inyeccionType);
@@ -73,7 +83,7 @@ public class InyeccionItem : NetworkBehaviour
     {
         if (NetworkManager.Singleton.SpawnManager.SpawnedObjects.TryGetValue(alienNetObjId, out var obj))
         {
-            if (inyeccionType == LiquidType.Empty) return; // ya se usó (otro peer llegó antes)
+            if (!CanInject(inyeccionType)) return;
             if (obj.TryGetComponent<AlienStateManager>(out var alien))
             {
                 alien.ApplyInyeccion(inyeccionType);
@@ -86,13 +96,11 @@ public class InyeccionItem : NetworkBehaviour
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     void FillServerRpc(NetworkObjectReference flaskRef)
     {
-        if (inyeccionType != LiquidType.Empty) return;
         if (!flaskRef.TryGet(out NetworkObject flaskObj)) return;
         if (!flaskObj.TryGetComponent(out MixerFlask flask)) return;
 
-        // El servidor lee el contenido real del matraz y lo vacía una sola vez.
         LiquidType liquid = flask.liquid.Value;
-        if (liquid == LiquidType.Empty) return;
+        if (!CanFill(inyeccionType, liquid)) return;
         Color color = flask.color.Value;
 
         inyeccionType = liquid;
@@ -119,7 +127,7 @@ public class InyeccionItem : NetworkBehaviour
     {
         inyeccionType = (LiquidType)liquidType;
 
-        Material m = liquidRenderer.material; // instancia propia: no cambiar el color de todas las jeringuillas
+        Material m = liquidRenderer.material;
         m.SetColor("_Color", color);
         animator.Play(Rellenando.name);
         animator.PlayQueued(Lleno.name);

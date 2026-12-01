@@ -25,7 +25,6 @@ public partial class Carretilla : PoweredItem
         base.OnNetworkDespawn();
     }
 
-    // El timer se reinicia en todos los peers al encenderse, así todos mueven el elevador igual.
     private void OnTurnedOnChanged(bool previous, bool current)
     {
         if (current) timer = boostTime;
@@ -86,7 +85,6 @@ public partial class Carretilla : PoweredItem
     {
         if (timer < 0)
         {
-            // Solo el servidor puede escribir la NetworkVariable.
             if (IsServer) isTurnedOn.Value = false;
             return;
         }

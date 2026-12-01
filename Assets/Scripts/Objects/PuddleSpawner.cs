@@ -8,7 +8,6 @@ public class PuddleSpawner : MonoBehaviour
     
     private void Awake() => Instance = this;
     
-    // PuddleSpawner es un MonoBehaviour: un [Rpc] aquí no hace nada, así que se llama directamente en el servidor.
     public void SpawnPuddle(Vector3 position, Vector3 normal)
     {
         if (NetworkManager.Singleton == null || !NetworkManager.Singleton.IsServer) return;

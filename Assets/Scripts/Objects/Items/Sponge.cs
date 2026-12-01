@@ -35,7 +35,6 @@ public class Sponge : NetworkBehaviour
     private Coroutine scrubSoundCoroutine;
 
     [Header("Network")]
-    [Tooltip("Cada cuánto se envía al servidor la limpieza acumulada, en vez de una RPC por frame.")]
     [SerializeField] private float cleanSendInterval = 0.15f;
     private readonly Dictionary<ulong, float> pendingClean = new();
     private float nextCleanSendTime = 0f;
@@ -46,7 +45,6 @@ public class Sponge : NetworkBehaviour
         EnsureMaterial();
     }
 
-    // OnNetworkSpawn puede ejecutarse antes que Start en objetos spawneados en runtime.
     private void EnsureMaterial()
     {
         if (mat == null && sponjeRenderer != null)
@@ -128,7 +126,6 @@ public class Sponge : NetworkBehaviour
         if (!IsSpawned || !IsOwner) return;
 
         bool currentlyScrubbing = Time.time <= lastScrubTime + scrubTimeout;
-        // Comparamos con lo último enviado, no con la NetworkVariable, para no mandar una RPC por frame mientras llega la respuesta.
         if (lastSentScrubbing != currentlyScrubbing)
         {
             lastSentScrubbing = currentlyScrubbing;
@@ -150,7 +147,6 @@ public class Sponge : NetworkBehaviour
     protected override void OnOwnershipChanged(ulong previous, ulong current)
     {
         base.OnOwnershipChanged(previous, current);
-        // Si perdemos la propiedad, enviamos lo pendiente y dejamos de marcar que frotamos.
         if (!IsOwner)
         {
             if (pendingClean.Count > 0 && IsSpawned)

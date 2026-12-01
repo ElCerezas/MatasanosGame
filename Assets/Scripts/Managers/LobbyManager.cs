@@ -30,7 +30,6 @@ public class LobbyManager : InteractableItem
 
     void LateUpdate()
     {
-        // Solo el servidor conoce la lista de clientes y puede enviar ClientRpcs.
         if (!IsSpawned || !IsServer) return;
 
         numberOfPlayers = NetworkManager.ConnectedClientsIds.Count;
@@ -39,7 +38,6 @@ public class LobbyManager : InteractableItem
         numberOfPlayersText = numberOfPlayers;
         UpdateTextClientRpc(playersReady.Value.Count, numberOfPlayers);
 
-        // Si alguien se fue y los que quedan ya estaban listos, la partida debe arrancar.
         TryStartGame();
     }
 
@@ -71,16 +69,7 @@ public class LobbyManager : InteractableItem
     {
         if (!IsServer || isLobbyLocked.Value) return;
 
-        int connected = NetworkManager.ConnectedClientsIds.Count;
-        if (connected == 0) return;
-
-        // Solo cuentan los listos que siguen conectados.
-        int readyConnected = 0;
-        foreach (ulong id in playersReady.Value)
-        {
-            if (NetworkManager.ConnectedClients.ContainsKey(id)) readyConnected++;
-        }
-        if (readyConnected < connected) return;
+        if (!AllConnectedPlayersReady(playersReady.Value, NetworkManager.ConnectedClientsIds)) return;
 
         isLobbyLocked.Value = true;
         GameManager.MatchInProgress = true;
@@ -91,6 +80,18 @@ public class LobbyManager : InteractableItem
         NetworkManager.Singleton.SceneManager.LoadScene(m_GameSceneName, UnityEngine.SceneManagement.LoadSceneMode.Single);
     }
 
+    public static bool AllConnectedPlayersReady(IEnumerable<ulong> readyIds, IReadOnlyCollection<ulong> connectedIds)
+    {
+        if (connectedIds == null || connectedIds.Count == 0) return false;
+
+        var ready = readyIds != null ? new HashSet<ulong>(readyIds) : new HashSet<ulong>();
+        foreach (ulong id in connectedIds)
+        {
+            if (!ready.Contains(id)) return false;
+        }
+        return true;
+    }
+
     private async void UpdateSessionStateToStarted()
     {
         if (!IsServer || UIMultiplayerSessionManager.CurrentSession == null) return;
@@ -99,7 +100,6 @@ public class LobbyManager : InteractableItem
         {
             var hostSession = UIMultiplayerSessionManager.CurrentSession.AsHost();
             hostSession.SetProperty("GameStarted", new SessionProperty("true", VisibilityPropertyOptions.Public));
-            // Cierra la sesión para que nadie pueda unirse por ID a mitad de partida.
             hostSession.IsLocked = true;
             await hostSession.SavePropertiesAsync();
         }

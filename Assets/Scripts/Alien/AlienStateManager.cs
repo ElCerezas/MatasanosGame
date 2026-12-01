@@ -275,10 +275,14 @@ public class AlienStateManager : NetworkBehaviour
         if (damageTimer >= damageRate)
         {
             damageTimer -= damageRate;
-            // Escala el daño con el número de jugadores conectados (1 jugador = 25%, 4 = 100%).
-            int players = Mathf.Clamp(NetworkManager.ConnectedClientsIds.Count, 1, 4);
-            TakeDamage(damageAmount * (players / 4f));
+            TakeDamage(ScaleDamageByPlayers(damageAmount, NetworkManager.ConnectedClientsIds.Count));
         }
+    }
+
+    public static float ScaleDamageByPlayers(float damage, int connectedPlayers)
+    {
+        int players = Mathf.Clamp(connectedPlayers, 1, 4);
+        return damage * (players / 4f);
     }
 
     public void TakeDamage(float damage)

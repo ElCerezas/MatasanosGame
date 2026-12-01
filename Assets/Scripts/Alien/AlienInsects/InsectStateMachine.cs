@@ -91,7 +91,6 @@ public class InsectStateMachine : NetworkBehaviour
     
     public void AttackPlayer()
     {
-        // El jugador puede haberse desconectado o despawneado mientras le atacamos.
         if (detectedPlayer == null || !detectedPlayer.activeInHierarchy)
         {
             detectedPlayer = null;
@@ -119,7 +118,6 @@ public class InsectStateMachine : NetworkBehaviour
     
     public void WanderInsect()
     {
-        // Se llama desde Update, así que el tiempo correcto es deltaTime.
         timer += Time.deltaTime;
         if (timer >= 2f)
         {

@@ -193,7 +193,6 @@ public class WinConditionManager : NetworkBehaviour
         isLeaving = true;
         canExitToMenu = false;
 
-        // Misma salida que las desconexiones, para no cerrar la sesión ni cargar el menú dos veces.
         _ = NetworkDisconnectHandler.ReturnToMainMenu("MainMenu");
     }
 

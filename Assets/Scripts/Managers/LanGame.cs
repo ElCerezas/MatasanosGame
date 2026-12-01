@@ -18,7 +18,6 @@ public class LanGame : MonoBehaviour
     UdpClient broadcaster, listener;
     float nextBroadcast;
     bool hosting;
-    // Solo apagamos la red al destruirnos si la arrancó este componente (no una sesión con Relay).
     bool startedNetwork;
     readonly Dictionary<string, (string name, float lastSeen)> found = new();
 

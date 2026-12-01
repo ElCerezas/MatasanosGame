@@ -31,7 +31,6 @@ public class LuzBehaviour : PoweredItem
     private AlienWoundManager currentAlienTarget = null;
     private ulong currentPlayerTarget = 0;
 
-    // Solo en el servidor: herida que esta luz está curando ahora mismo.
     private ulong serverHealingWoundId = ulong.MaxValue;
 
     public override void OnNetworkSpawn()
@@ -65,7 +64,6 @@ public class LuzBehaviour : PoweredItem
 
         if (!active) StopCurrentHealing();
 
-        // Solo el servidor dispara el sonido: antes lo pedía cada peer y el loop se reiniciaba una vez por jugador.
         if (!IsServer) return;
 
         if (!active) ServerStopHealing();
@@ -84,8 +82,6 @@ public class LuzBehaviour : PoweredItem
     {
         base.OnOwnershipChanged(previous, current);
 
-        // El antiguo dueño deja de hacer el raycast sin avisar: se corta la curación en el servidor
-        // y el nuevo dueño vuelve a empezar si sigue enfocando la herida.
         currentWoundTarget = null;
         ResetAllTargets();
         if (IsServer) ServerStopHealing();

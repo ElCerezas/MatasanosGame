@@ -26,7 +26,6 @@ public class PlayerStateManager : NetworkBehaviour
     [SerializeField] private ParticleSystem hitParticles;
     float invulnerableCountdown;
 
-    // Estado de ragdoll replicado: solo el dueño decide, todos los peers lo aplican.
     private NetworkVariable<bool> isRagdolled = new NetworkVariable<bool>(false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
     private void Awake()
     {
@@ -79,14 +78,12 @@ public class PlayerStateManager : NetworkBehaviour
 
     private void OnRagdollStateChanged(bool previousValue, bool newValue)
     {
-        // El dueño ya lo aplicó localmente al cambiar el valor.
         if (IsOwner) return;
         ApplyRagdollVisuals(newValue);
     }
 
     bool EnterRagdoll(float ragdollTime, bool overrideInvulnerability = false)
     {
-        // Solo el dueño decide si entra en ragdoll; el resto lo recibe por isRagdolled.
         if (!IsOwner) return false;
 
         if (!overrideInvulnerability)
@@ -167,7 +164,6 @@ public class PlayerStateManager : NetworkBehaviour
         if (data.VictimID != NetworkObjectId) return;
     }
 
-    // Se envía al dueño del jugador: él decide (invulnerabilidad, stun) y aplica la fuerza.
     [Rpc(SendTo.Owner, InvokePermission = RpcInvokePermission.Everyone)]
     public void TriggerKnockdownRpc(float ragdollTime, Vector3 pushForce, Vector3 impactPoint, bool spawnParticles, float impactSpeed)
     {
@@ -205,7 +201,6 @@ public class PlayerStateManager : NetworkBehaviour
         TriggerKnockdownRpc(3f, pushForce, impactPoint, true, impactSpeed);
     }
 
-    // Se envía al dueño del jugador, que es quien simula su Rigidbody.
     [Rpc(SendTo.Owner, InvokePermission = RpcInvokePermission.Everyone)]
     public void SlipServerRpc(float stunTime)
     {

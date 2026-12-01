@@ -72,8 +72,6 @@ public static class EventBus
         }
         if (action == null) return;
 
-        // Llama a cada listener por separado: si uno falla (p. ej. un objeto destruido que no se desuscribió),
-        // el resto sigue recibiendo el evento.
         foreach (Action<IEvent> handler in action.GetInvocationList())
         {
             try
