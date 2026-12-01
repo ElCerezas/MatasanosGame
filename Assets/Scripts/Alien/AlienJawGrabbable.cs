@@ -42,7 +42,9 @@ public class AlienJawGrabbable : NetworkBehaviour, IGrabbable
                 float currentDistance = Vector3.Distance(transform.position, grabberHoldPoint.position);
                 if (currentDistance > breakDistance)
                 {
-                    RemoveGrabber(grabberClientId);
+                    ulong releasedClient = grabberClientId;
+                    RemoveGrabber(releasedClient);
+                    JawReleasedClientRpc(releasedClient);
                 }
                 else
                 {
@@ -90,6 +92,12 @@ public class AlienJawGrabbable : NetworkBehaviour, IGrabbable
         grabberHoldPoint = null;
         grabberClientId = ulong.MaxValue;
     }
+    [ClientRpc]
+    private void JawReleasedClientRpc(ulong clientId)
+    {
+        PlayerInteractor.NotifyLocalReleased(clientId, NetworkObjectId);
+    }
+
     void UpdateMouthColliders()
     {
         foreach (SnapZone s in snapZones)

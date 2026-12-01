@@ -106,9 +106,9 @@ public class MixerMachine : PoweredDevice, IGuiaEntryProvider
 
         resolvedFormulas.OnListChanged += OnResolvedFormulasChanged;
 
-        componentA.OnValueChanged += (_, val) => OnComponentChanged(0, val);
-        componentB.OnValueChanged += (_, val) => OnComponentChanged(1, val);
-        componentC.OnValueChanged += (_, val) => OnComponentChanged(2, val);
+        componentA.OnValueChanged += OnComponentAChanged;
+        componentB.OnValueChanged += OnComponentBChanged;
+        componentC.OnValueChanged += OnComponentCChanged;
 
         if (IsServer)
         {
@@ -124,11 +124,16 @@ public class MixerMachine : PoweredDevice, IGuiaEntryProvider
     public override void OnNetworkDespawn()
     {
         resolvedFormulas.OnListChanged -= OnResolvedFormulasChanged;
-        componentA.OnValueChanged -= (_, val) => OnComponentChanged(0, val);
-        componentB.OnValueChanged -= (_, val) => OnComponentChanged(1, val);
-        componentC.OnValueChanged -= (_, val) => OnComponentChanged(2, val);
+        componentA.OnValueChanged -= OnComponentAChanged;
+        componentB.OnValueChanged -= OnComponentBChanged;
+        componentC.OnValueChanged -= OnComponentCChanged;
         base.OnNetworkDespawn();
     }
+
+    // Handlers con nombre: una lambda nueva en el -= no coincide con la del += y no desuscribe nada.
+    void OnComponentAChanged(int previous, int current) => OnComponentChanged(0, current);
+    void OnComponentBChanged(int previous, int current) => OnComponentChanged(1, current);
+    void OnComponentCChanged(int previous, int current) => OnComponentChanged(2, current);
 
     void OnResolvedFormulasChanged(NetworkListEvent<Vector3Int> e)
     {
@@ -171,6 +176,7 @@ public class MixerMachine : PoweredDevice, IGuiaEntryProvider
 
     public void IncrementComponent(int index)
     {
+        if (!IsServer) return;
         if (!hasPower.Value || isMixing.Value) return;
 
         switch (index)
@@ -183,6 +189,7 @@ public class MixerMachine : PoweredDevice, IGuiaEntryProvider
 
     public void ConfirmMix()
     {
+        if (!IsServer) return;
         if (!hasPower.Value || isMixing.Value) return;
         Vector3Int current = new Vector3Int(componentA.Value, componentB.Value, componentC.Value);
         LiquidType liquidType = LiquidType.Sludge;
@@ -255,7 +262,8 @@ public class MixerMachine : PoweredDevice, IGuiaEntryProvider
 
     IEnumerator LerpTubeFill(int index, float targetFill, float duration)
     {
-        Material mat = tubes[index].sharedMaterial;
+        // .material crea una instancia por tubo; con sharedMaterial los tres tubos (y el asset) compartían el nivel.
+        Material mat = tubes[index].material;
         float initialFill = mat.GetFloat("_FillAmount");
         float elapsed = 0f;
 

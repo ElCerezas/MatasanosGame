@@ -49,6 +49,10 @@ public class ColliderDetector : NetworkBehaviour
             return;
         }
 
+        // Los triggers saltan en todos los peers: solo el dueño del objeto (quien lo sostiene,
+        // o el servidor si está suelto) dispara la interacción, para que se envíe una sola vez.
+        if (!item.IsSpawned || !item.IsOwner) return;
+
         if (diccionario.TryGetValue(item.itemType, out CollisionEntry entry))
         {
             if (enter)

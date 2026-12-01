@@ -1,5 +1,4 @@
-﻿using NUnit.Framework;
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using TMPro;
 using Unity.Netcode;
 using UnityEngine;
@@ -18,7 +17,6 @@ public class LobbyManager : InteractableItem
     [Header("Audio (FMOD)")]
     [SerializeField] private FMODUnity.EventReference sonidoPartidaIniciada;
 
-    private Camera localCamera;
     [SerializeField] LocalizedString readyButtonText;
     public override void OnNetworkSpawn()
     {
@@ -26,21 +24,23 @@ public class LobbyManager : InteractableItem
         if (IsServer)
         {
             playersReady.Value = new List<ulong>();
+            GameManager.MatchInProgress = false;
         }
     }
 
     void LateUpdate()
     {
-        numberOfPlayers = NetworkManager.ConnectedClientsIds.Count;
-        if (localCamera == null)
-        {
-            localCamera = Camera.main;
-            return;
-        }
+        // Solo el servidor conoce la lista de clientes y puede enviar ClientRpcs.
+        if (!IsSpawned || !IsServer) return;
 
-        if (numberOfPlayers != numberOfPlayersText) UpdateTextClientRpc(playersReady.Value.Count, numberOfPlayers);
+        numberOfPlayers = NetworkManager.ConnectedClientsIds.Count;
+        if (numberOfPlayers == numberOfPlayersText) return;
 
         numberOfPlayersText = numberOfPlayers;
+        UpdateTextClientRpc(playersReady.Value.Count, numberOfPlayers);
+
+        // Si alguien se fue y los que quedan ya estaban listos, la partida debe arrancar.
+        TryStartGame();
     }
 
     public override void Interact(ulong clientID)
@@ -52,6 +52,8 @@ public class LobbyManager : InteractableItem
     [ServerRpc(RequireOwnership = false)]
     private void CheckClientsReadyServerRpc(ulong clientID, ServerRpcParams rpcParams = default)
     {
+        if (isLobbyLocked.Value) return;
+
         List<ulong> updatedList = new List<ulong>(playersReady.Value);
 
         if (updatedList.Contains(clientID))
@@ -62,16 +64,33 @@ public class LobbyManager : InteractableItem
         playersReady.Value = updatedList;
         UpdateTextClientRpc(updatedList.Count, numberOfPlayers);
 
-        if (playersReady.Value.Count == numberOfPlayers)
-        {
-            isLobbyLocked.Value = true;
-            PlayStartGameSoundClientRpc();
-
-            UpdateSessionStateToStarted();
-
-            NetworkManager.Singleton.SceneManager.LoadScene(m_GameSceneName, UnityEngine.SceneManagement.LoadSceneMode.Single);
-        }
+        TryStartGame();
     }
+
+    private void TryStartGame()
+    {
+        if (!IsServer || isLobbyLocked.Value) return;
+
+        int connected = NetworkManager.ConnectedClientsIds.Count;
+        if (connected == 0) return;
+
+        // Solo cuentan los listos que siguen conectados.
+        int readyConnected = 0;
+        foreach (ulong id in playersReady.Value)
+        {
+            if (NetworkManager.ConnectedClients.ContainsKey(id)) readyConnected++;
+        }
+        if (readyConnected < connected) return;
+
+        isLobbyLocked.Value = true;
+        GameManager.MatchInProgress = true;
+        PlayStartGameSoundClientRpc();
+
+        UpdateSessionStateToStarted();
+
+        NetworkManager.Singleton.SceneManager.LoadScene(m_GameSceneName, UnityEngine.SceneManagement.LoadSceneMode.Single);
+    }
+
     private async void UpdateSessionStateToStarted()
     {
         if (!IsServer || UIMultiplayerSessionManager.CurrentSession == null) return;
@@ -80,6 +99,8 @@ public class LobbyManager : InteractableItem
         {
             var hostSession = UIMultiplayerSessionManager.CurrentSession.AsHost();
             hostSession.SetProperty("GameStarted", new SessionProperty("true", VisibilityPropertyOptions.Public));
+            // Cierra la sesión para que nadie pueda unirse por ID a mitad de partida.
+            hostSession.IsLocked = true;
             await hostSession.SavePropertiesAsync();
         }
         catch (System.Exception ex)
@@ -108,7 +129,8 @@ public class LobbyManager : InteractableItem
         {
             updatedList.Remove(clientId);
             playersReady.Value = updatedList;
-            UpdateTextClientRpc(updatedList.Count, numberOfPlayers);        }
+            UpdateTextClientRpc(updatedList.Count, numberOfPlayers);
+        }
     }
 
     [ClientRpc]

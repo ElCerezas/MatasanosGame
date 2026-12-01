@@ -70,7 +70,20 @@ public static class EventBus
             // Busca listeners para el evento
             events.TryGetValue(typeof(T), out action);
         }
-        // Si hay listeners los llama, pasándoles los parámetros
-        action?.Invoke(eventItem);
+        if (action == null) return;
+
+        // Llama a cada listener por separado: si uno falla (p. ej. un objeto destruido que no se desuscribió),
+        // el resto sigue recibiendo el evento.
+        foreach (Action<IEvent> handler in action.GetInvocationList())
+        {
+            try
+            {
+                handler(eventItem);
+            }
+            catch (Exception ex)
+            {
+                UnityEngine.Debug.LogException(ex);
+            }
+        }
     }
 }

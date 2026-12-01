@@ -3,10 +3,13 @@
 public class InyeccionCollider : MonoBehaviour
 {
     [SerializeField] private InyeccionItem inyeccionItem;
-    private LiquidType liquidGot = LiquidType.Empty;
-    private Color colorGot = Color.white;
+
     void OnTriggerEnter(Collider other)
     {
+        // El trigger salta en todos los peers; solo el dueño de la jeringuilla actúa
+        // para que la inyección o el llenado se envíen una sola vez.
+        if (inyeccionItem == null || !inyeccionItem.IsSpawned || !inyeccionItem.IsOwner) return;
+
         if (other.CompareTag("Player"))
         {
             inyeccionItem.Inject(other.gameObject);
@@ -17,11 +20,7 @@ public class InyeccionCollider : MonoBehaviour
         }
         else if (other.CompareTag("MixerFlask"))
         {
-            MixerFlask f = other.GetComponent<MixerFlask>();
-            liquidGot = f.liquid.Value;
-            colorGot = f.color.Value;
-            inyeccionItem.Fill(liquidGot, colorGot);
-            f.Empty(1);
+            inyeccionItem.FillFrom(other.GetComponent<MixerFlask>());
         }
     }
 }

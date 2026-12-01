@@ -136,6 +136,9 @@ public class BloodBag : NetworkBehaviour
             }
         }
 
+        // El cooldown se usa en OnCollisionEnter, que corre en el dueño (puede ser un cliente).
+        if (collisionCooldown > 0) collisionCooldown -= Time.deltaTime;
+
         if (!IsServer) return;
 
         if (isRefilling.Value && !IsFull)
@@ -144,8 +147,6 @@ public class BloodBag : NetworkBehaviour
         }
 
         if (!isAttached.Value) return;
-
-        if (collisionCooldown > 0) collisionCooldown -= Time.deltaTime;
 
         HandleBloodLoss();
     }
@@ -195,6 +196,9 @@ public class BloodBag : NetworkBehaviour
 
     private void OnCollisionEnter(Collision collision)
     {
+        // Solo el dueño simula la bolsa: evita explosiones fantasma o duplicadas en otros peers.
+        if (!IsSpawned || !IsOwner) return;
+
         float impactVelocity = Mathf.Max(rb.linearVelocity.magnitude, collision.relativeVelocity.magnitude);
 
         bool isGroundCollision = IsLayerInMask(collision.gameObject.layer, groundLayer);
@@ -306,7 +310,7 @@ public class BloodBag : NetworkBehaviour
 
             if (Physics.Raycast(puddlePosition + Vector3.up * 10f, Vector3.down, out RaycastHit hit, 20f, groundLayer))
             {
-                PuddleSpawner.Instance.SpawnPuddleServerRpc(hit.point, hit.normal);
+                PuddleSpawner.Instance?.SpawnPuddle(hit.point, hit.normal);
             }
         }
     }

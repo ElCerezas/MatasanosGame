@@ -31,6 +31,9 @@ public class LuzBehaviour : PoweredItem
     private AlienWoundManager currentAlienTarget = null;
     private ulong currentPlayerTarget = 0;
 
+    // Solo en el servidor: herida que esta luz está curando ahora mismo.
+    private ulong serverHealingWoundId = ulong.MaxValue;
+
     public override void OnNetworkSpawn()
     {
         isTurnedOn.OnValueChanged += (_, newVal) => UpdateLightState();
@@ -57,26 +60,45 @@ public class LuzBehaviour : PoweredItem
         {
             lightParticles.Stop();
             lightParticles.Clear(); 
-            Textura.SetActive(active);
         }
-            
+        if (Textura != null) Textura.SetActive(active);
 
         if (!active) StopCurrentHealing();
 
-        if (active)
+        // Solo el servidor dispara el sonido: antes lo pedía cada peer y el loop se reiniciaba una vez por jugador.
+        if (!IsServer) return;
+
+        if (!active) ServerStopHealing();
+
+        if (active && !estaSonando)
         {
-            if (!estaSonando)
-            {
-                PlayFocoSFXServerRpc(true, originPoint.position);
-            }
+            PlayFocoSFXClientRpc(true, originPoint.position);
         }
-        else
+        else if (!active && estaSonando)
         {
-            if (estaSonando)
-            {
-                PlayFocoSFXServerRpc(false, Vector3.zero);
-            }
+            PlayFocoSFXClientRpc(false, Vector3.zero);
         }
+    }
+
+    protected override void OnOwnershipChanged(ulong previous, ulong current)
+    {
+        base.OnOwnershipChanged(previous, current);
+
+        // El antiguo dueño deja de hacer el raycast sin avisar: se corta la curación en el servidor
+        // y el nuevo dueño vuelve a empezar si sigue enfocando la herida.
+        currentWoundTarget = null;
+        ResetAllTargets();
+        if (IsServer) ServerStopHealing();
+    }
+
+    private void ServerStopHealing()
+    {
+        if (!IsServer || serverHealingWoundId == ulong.MaxValue) return;
+
+        if (NetworkManager.Singleton.SpawnManager.SpawnedObjects.TryGetValue(serverHealingWoundId, out var obj))
+            obj.GetComponent<WoundFocoBehaviour>()?.StopHealing();
+
+        serverHealingWoundId = ulong.MaxValue;
     }
 
     public override void Interact(ulong clientID)
@@ -211,15 +233,26 @@ public class LuzBehaviour : PoweredItem
     [ServerRpc]
     void StartHealingServerRpc(ulong woundNetId)
     {
+        if (serverHealingWoundId != woundNetId) ServerStopHealing();
+
         if (NetworkManager.Singleton.SpawnManager.SpawnedObjects.TryGetValue(woundNetId, out var obj))
-            obj.GetComponent<WoundFocoBehaviour>()?.StartHealing();
+        {
+            var wound = obj.GetComponent<WoundFocoBehaviour>();
+            if (wound != null)
+            {
+                wound.StartHealing();
+                serverHealingWoundId = woundNetId;
+            }
+        }
     }
 
-    [ServerRpc]
+    [ServerRpc(RequireOwnership = false)]
     void StopHealingServerRpc(ulong woundNetId)
     {
         if (NetworkManager.Singleton.SpawnManager.SpawnedObjects.TryGetValue(woundNetId, out var obj))
             obj.GetComponent<WoundFocoBehaviour>()?.StopHealing();
+
+        if (serverHealingWoundId == woundNetId) serverHealingWoundId = ulong.MaxValue;
     }
 
     [ServerRpc]
@@ -238,11 +271,6 @@ public class LuzBehaviour : PoweredItem
         }
     }
 
-    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
-    private void PlayFocoSFXServerRpc(bool encender, Vector3 posicion)
-    {
-        PlayFocoSFXClientRpc(encender, posicion);
-    }
 
     [Rpc(SendTo.ClientsAndHost)]
     private void PlayFocoSFXClientRpc(bool encender, Vector3 posicion)

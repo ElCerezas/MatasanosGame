@@ -1,3 +1,4 @@
+using Unity.Netcode;
 using UnityEngine;
 
 public partial class Carretilla : PoweredItem
@@ -12,7 +13,41 @@ public partial class Carretilla : PoweredItem
     private float timer;
 
 
+    public override void OnNetworkSpawn()
+    {
+        base.OnNetworkSpawn();
+        isTurnedOn.OnValueChanged += OnTurnedOnChanged;
+    }
+
+    public override void OnNetworkDespawn()
+    {
+        isTurnedOn.OnValueChanged -= OnTurnedOnChanged;
+        base.OnNetworkDespawn();
+    }
+
+    // El timer se reinicia en todos los peers al encenderse, así todos mueven el elevador igual.
+    private void OnTurnedOnChanged(bool previous, bool current)
+    {
+        if (current) timer = boostTime;
+    }
+
     public void Up()
+    {
+        if (!IsSpawned) return;
+
+        if (IsServer)
+            ApplyUp();
+        else
+            UpServerRpc();
+    }
+
+    [ServerRpc(RequireOwnership = false)]
+    private void UpServerRpc()
+    {
+        ApplyUp();
+    }
+
+    private void ApplyUp()
     {
         timer = boostTime;
         isTurnedOn.Value = true;
@@ -20,14 +55,14 @@ public partial class Carretilla : PoweredItem
 
     void Update()
     {
-        if (!IsOwner) return;
+        if (!IsSpawned) return;
         if (!isTurnedOn.Value) { ElevatorGoBack(); return; }
         MoveElevator();
     }
 
     private void ElevatorGoBack()
     {
-        if (transform.position == puntoInferior.position) return;
+        if (elevadorCarretilla.position == puntoInferior.position) return;
         timer -= Time.deltaTime;
         float speedMult = -timer / boostTime;
 
@@ -49,7 +84,12 @@ public partial class Carretilla : PoweredItem
 
     private void MoveElevator()
     {
-        if (timer < 0) { isTurnedOn.Value = false; return;}
+        if (timer < 0)
+        {
+            // Solo el servidor puede escribir la NetworkVariable.
+            if (IsServer) isTurnedOn.Value = false;
+            return;
+        }
 
         timer -= Time.deltaTime;
         float speedMult = timer / boostTime;

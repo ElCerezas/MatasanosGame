@@ -25,6 +25,9 @@ public class PlayerStateManager : NetworkBehaviour
     [SerializeField] private ParticleSystem bloodSlipParticles;
     [SerializeField] private ParticleSystem hitParticles;
     float invulnerableCountdown;
+
+    // Estado de ragdoll replicado: solo el dueño decide, todos los peers lo aplican.
+    private NetworkVariable<bool> isRagdolled = new NetworkVariable<bool>(false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
     private void Awake()
     {
         controller = GetComponent<PlayerController>();
@@ -35,6 +38,9 @@ public class PlayerStateManager : NetworkBehaviour
     }
     public override void OnNetworkSpawn()
     {
+        isRagdolled.OnValueChanged += OnRagdollStateChanged;
+        if (!IsOwner && isRagdolled.Value) ApplyRagdollVisuals(true);
+
         if (!IsOwner) return;
         gameObject.GetComponent<PlayerInput>().OnJumpPressed += RecoverJump;
         EventBus.Subscribe<OnInject>(OnPlayerInjected);
@@ -42,6 +48,12 @@ public class PlayerStateManager : NetworkBehaviour
     }
     public override void OnNetworkDespawn()
     {
+        isRagdolled.OnValueChanged -= OnRagdollStateChanged;
+        if (IsOwner)
+        {
+            var input = GetComponent<PlayerInput>();
+            if (input != null) input.OnJumpPressed -= RecoverJump;
+        }
 
         EventBus.Unsubscribe<OnInject>(OnPlayerInjected);
         EventBus.Unsubscribe<OnInsectExplosion>(OnInsectExplosion);
@@ -65,23 +77,49 @@ public class PlayerStateManager : NetworkBehaviour
             invulnerableCountdown -= Time.deltaTime;
     }
 
+    private void OnRagdollStateChanged(bool previousValue, bool newValue)
+    {
+        // El dueño ya lo aplicó localmente al cambiar el valor.
+        if (IsOwner) return;
+        ApplyRagdollVisuals(newValue);
+    }
+
     bool EnterRagdoll(float ragdollTime, bool overrideInvulnerability = false)
     {
+        // Solo el dueño decide si entra en ragdoll; el resto lo recibe por isRagdolled.
+        if (!IsOwner) return false;
+
         if (!overrideInvulnerability)
         {
             if (invulnerableCountdown > 0) return false;
         }
 
         stunDuration = ragdollTime;
-        controller.Ragdoll(true);
-        interactor.Ragdoll(true);
-        playerCamera.Ragdoll(true);
-        HUD.Ragdoll(true);
-        rb.constraints = RigidbodyConstraints.None;
-        rb.freezeRotation = false;
-        animator.enabled = false;
+        isRagdolled.Value = true;
+        ApplyRagdollVisuals(true);
 
         return true;
+    }
+
+    void ApplyRagdollVisuals(bool active)
+    {
+        controller.Ragdoll(active);
+        interactor.Ragdoll(active);
+        playerCamera.Ragdoll(active);
+        HUD.Ragdoll(active);
+
+        if (active)
+        {
+            rb.constraints = RigidbodyConstraints.None;
+            rb.freezeRotation = false;
+            animator.enabled = false;
+        }
+        else
+        {
+            animator.enabled = true;
+            rb.constraints = RigidbodyConstraints.FreezeRotation;
+            rb.freezeRotation = true;
+        }
     }
     void RecoverJump()
     {
@@ -95,14 +133,8 @@ public class PlayerStateManager : NetworkBehaviour
     }
     void ExitRagdoll()
     {
-        controller.Ragdoll(false);
-        interactor.Ragdoll(false);
-        playerCamera.Ragdoll(false);
-        HUD.Ragdoll(false);
-
-        animator.enabled = true;
-        rb.constraints = RigidbodyConstraints.FreezeRotation;
-        rb.freezeRotation = true;
+        if (IsOwner) isRagdolled.Value = false;
+        ApplyRagdollVisuals(false);
     }
 
     public void ApplyInyeccion(LiquidType type)
@@ -135,13 +167,20 @@ public class PlayerStateManager : NetworkBehaviour
         if (data.VictimID != NetworkObjectId) return;
     }
 
-    [Rpc(SendTo.Everyone, InvokePermission = RpcInvokePermission.Everyone)]
+    // Se envía al dueño del jugador: él decide (invulnerabilidad, stun) y aplica la fuerza.
+    [Rpc(SendTo.Owner, InvokePermission = RpcInvokePermission.Everyone)]
     public void TriggerKnockdownRpc(float ragdollTime, Vector3 pushForce, Vector3 impactPoint, bool spawnParticles, float impactSpeed)
     {
         if (stunDuration > 0f) return;
         if (impactSpeed < minimumForceToRagdoll) return;
         if (!EnterRagdoll(ragdollTime)) return;
         rb.AddForce(pushForce, ForceMode.Impulse);
+        KnockdownFXRpc(impactPoint, spawnParticles);
+    }
+
+    [Rpc(SendTo.Everyone, InvokePermission = RpcInvokePermission.Everyone)]
+    private void KnockdownFXRpc(Vector3 impactPoint, bool spawnParticles)
+    {
         if (!knockdownSound.IsNull)
         {
             AudioManager.instance.PlayOneShotAtPosition(knockdownSound, transform.position);
@@ -166,7 +205,8 @@ public class PlayerStateManager : NetworkBehaviour
         TriggerKnockdownRpc(3f, pushForce, impactPoint, true, impactSpeed);
     }
 
-    [Rpc(SendTo.Everyone, InvokePermission = RpcInvokePermission.Everyone)]
+    // Se envía al dueño del jugador, que es quien simula su Rigidbody.
+    [Rpc(SendTo.Owner, InvokePermission = RpcInvokePermission.Everyone)]
     public void SlipServerRpc(float stunTime)
     {
         Slip(stunTime);
@@ -180,15 +220,16 @@ public class PlayerStateManager : NetworkBehaviour
 
         rb.AddForce(Vector3.up * 120f, ForceMode.Impulse);
         rb.AddForceAtPosition(transform.forward * 250f, feetPosition, ForceMode.Impulse);
+        SlipFXRpc();
+    }
+
+    [Rpc(SendTo.Everyone, InvokePermission = RpcInvokePermission.Everyone)]
+    private void SlipFXRpc()
+    {
         if (!slipSound.IsNull)
         {
             AudioManager.instance.PlayOneShotAtPosition(slipSound, transform.position);
         }
-        SlipVFXClientRpc();
-    }
-    [ClientRpc]
-    public void SlipVFXClientRpc()
-    {
         StartCoroutine(PlaySlipParticles());
     }
 

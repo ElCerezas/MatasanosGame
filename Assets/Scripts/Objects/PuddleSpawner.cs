@@ -8,9 +8,11 @@ public class PuddleSpawner : MonoBehaviour
     
     private void Awake() => Instance = this;
     
-    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
-    public void SpawnPuddleServerRpc(Vector3 position, Vector3 normal)
+    // PuddleSpawner es un MonoBehaviour: un [Rpc] aquí no hace nada, así que se llama directamente en el servidor.
+    public void SpawnPuddle(Vector3 position, Vector3 normal)
     {
+        if (NetworkManager.Singleton == null || !NetworkManager.Singleton.IsServer) return;
+
         GameObject puddle = Instantiate(puddleDecalPrefab, position, Quaternion.FromToRotation(Vector3.up, normal));
         NetworkObject networkObject = puddle.GetComponent<NetworkObject>();
         networkObject.Spawn();

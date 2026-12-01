@@ -49,6 +49,40 @@ public class NetworkDisconnectHandler : MonoBehaviour
         _ = ReturnToMainMenu(mainMenuSceneName);
     }
 
+    private static async Task CloseOrLeaveSessionsAsync()
+    {
+        try
+        {
+            var current = UIMultiplayerSessionManager.CurrentSession;
+            if (current != null)
+            {
+                if (current.IsHost)
+                    await current.AsHost().DeleteAsync();
+                else
+                    await current.LeaveAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            Debug.LogWarning($"[NetworkDisconnectHandler] No se pudo cerrar/abandonar la sesión: {ex.Message}");
+        }
+
+        if (MultiplayerService.Instance == null || MultiplayerService.Instance.Sessions == null) return;
+
+        try
+        {
+            var activeSessions = new System.Collections.Generic.List<ISession>(MultiplayerService.Instance.Sessions.Values);
+            foreach (var session in activeSessions)
+            {
+                await session.LeaveAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            Debug.LogWarning($"[NetworkDisconnectHandler] Error al abandonar sesiones: {ex.Message}");
+        }
+    }
+
     public static async Task ReturnToMainMenu(string sceneName)
     {
         if (isReturningToMenu) return;
@@ -68,20 +102,16 @@ public class NetworkDisconnectHandler : MonoBehaviour
                 }
             }
 
-            if (MultiplayerService.Instance != null && MultiplayerService.Instance.Sessions != null)
+            // Punto de salida único: lo usan desconexiones, el menú de pausa y el fin de partida.
+            await CloseOrLeaveSessionsAsync();
+
+            if (NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening)
             {
-                try
-                {
-                    var activeSessions = new System.Collections.Generic.List<ISession>(MultiplayerService.Instance.Sessions.Values);
-                    foreach (var session in activeSessions)
-                    {
-                        await session.LeaveAsync();
-                    }
-                }
-                catch
-                {
-                }
+                NetworkManager.Singleton.Shutdown();
             }
+
+            UIMultiplayerSessionManager.ClearCurrentSession();
+            GameManager.MatchInProgress = false;
 
             await Task.Delay(150);
             SceneManager.LoadScene(sceneName);

@@ -118,6 +118,7 @@ public class SnapZone : NetworkBehaviour
 
     public void ReleaseItem()
     {
+        if (!IsServer) return;
         if (currentItem == null) return;
         if (!currentItem.isUnsnappable) return;
 

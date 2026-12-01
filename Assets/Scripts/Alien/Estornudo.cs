@@ -18,6 +18,7 @@ public class Estornudo : NetworkBehaviour
     [SerializeField] LayerMask targetLayer;
     [SerializeField] bool showDebugCone = true;
     [SerializeField] private ParticleSystem estornudoParticles;
+    [SerializeField] private float particlesDuration = 1.5f;
 
 
     [Header("Audio")]
@@ -73,6 +74,14 @@ public class Estornudo : NetworkBehaviour
         }
 
         EstornudoVFXClientRpc(origin);
+        StartCoroutine(EndVFXAfterDelay());
+    }
+
+    private IEnumerator EndVFXAfterDelay()
+    {
+        // Se apaga siempre desde el servidor, golpee o no a alguien.
+        yield return new WaitForSeconds(particlesDuration);
+        EstornudoEndVFXClientRpc();
     }
 
     [ClientRpc]
@@ -89,7 +98,8 @@ public class Estornudo : NetworkBehaviour
             stateManager.EnterRagdollPublic(ragdollDuration);
         }
 
-        if (targetRb != null)
+        // Solo el dueño simula ese Rigidbody; en el resto de peers es kinemático y lo mueve la red.
+        if (targetRb != null && targetNetObj.IsOwner)
         {
             targetRb.isKinematic = false;
             targetRb.constraints = RigidbodyConstraints.None;
@@ -111,7 +121,6 @@ public class Estornudo : NetworkBehaviour
 
         rb.AddForce(backwardDirection.normalized * attackForce, ForceMode.Impulse);
         rb.AddTorque(rb.transform.forward * rotationForce, ForceMode.Impulse);
-        EstornudoEndVFXClientRpc();
     }
 
     [ClientRpc]

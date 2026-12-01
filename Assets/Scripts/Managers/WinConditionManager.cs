@@ -187,47 +187,14 @@ public class WinConditionManager : NetworkBehaviour
         yield return new WaitForSeconds(delay);
         canExitToMenu = true;
     }
-    private async void ReturnToMainMenu()
+    private void ReturnToMainMenu()
     {
         if (isLeaving) return;
         isLeaving = true;
-        canExitToMenu = false; 
+        canExitToMenu = false;
 
-        Cursor.lockState = CursorLockMode.None;
-        Cursor.visible = true;
-
-        await CloseOrLeaveSessionAsync();
-
-        if (NetworkManager.Singleton != null)
-        {
-            NetworkManager.Singleton.Shutdown();
-        }
-
-        SceneManager.LoadScene("MainMenu");
-    }
-
-    private async System.Threading.Tasks.Task CloseOrLeaveSessionAsync()
-    {
-        var session = UIMultiplayerSessionManager.CurrentSession;
-        if (session == null) return;
-
-        try
-        {
-            if (session.IsHost)
-            {
-                await session.AsHost().DeleteAsync();
-                Debug.Log("[WinConditionManager] Sesión eliminada por el host.");
-            }
-            else
-            {
-                await session.LeaveAsync();
-                Debug.Log("[WinConditionManager] Sesión abandonada por el cliente.");
-            }
-        }
-        catch (Exception ex)
-        {
-            Debug.LogWarning($"[WinConditionManager] No se pudo cerrar/abandonar la sesión: {ex.Message}");
-        }
+        // Misma salida que las desconexiones, para no cerrar la sesión ni cargar el menú dos veces.
+        _ = NetworkDisconnectHandler.ReturnToMainMenu("MainMenu");
     }
 
     [ServerRpc]

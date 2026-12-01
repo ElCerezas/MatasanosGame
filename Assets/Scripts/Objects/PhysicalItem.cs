@@ -61,7 +61,11 @@ public class PhysicalItem : NetworkBehaviour, IGrabbable
         }
 
         foreach (ulong clientId in brokenGrabs)
-            RemoveGrabber(clientId);
+        {
+            // Se quita ya en local para no reenviar el RPC en cada FixedUpdate hasta que llegue la confirmación.
+            grabbers.Remove(clientId);
+            RequestDropServerRpc(clientId, true);
+        }
 
         if (grabbers.Count > 0)
         {
@@ -117,19 +121,9 @@ public class PhysicalItem : NetworkBehaviour, IGrabbable
         PlayerInteractor interactor = playerNetObj.GetComponent<PlayerInteractor>();
         if (interactor == null) return;
 
-        if (!grabbers.ContainsKey(clientId))
-        {
-            grabbers.TryAdd(clientId, interactor.holdPoint);
-
-            if (TryGetComponent(out SnappableItem snappable))
-            {
-                if (snappable.isSnapped && snappable.currentZone != null)
-                {
-                    snappable.currentZone.ReleaseItem();
-                    rb.isKinematic = false;
-                }
-            }
-        }
+        // El desenganche de la SnapZone ya lo hizo el servidor en RequestGrabServerRpc
+        // y llega a los clientes por UnsnapClientRpc.
+        grabbers.TryAdd(clientId, interactor.holdPoint);
     }
 
     #endregion
@@ -138,21 +132,25 @@ public class PhysicalItem : NetworkBehaviour, IGrabbable
 
     public virtual void RemoveGrabber(ulong clientId)
     {
-        RequestDropServerRpc(clientId);
+        RequestDropServerRpc(clientId, false);
     }
 
+    // forced = el objeto se soltó solo (distancia, jugador desconectado), no porque el jugador pulsara soltar.
     [ServerRpc(RequireOwnership = false)]
-    private void RequestDropServerRpc(ulong clientId)
+    private void RequestDropServerRpc(ulong clientId, bool forced)
     {
         grabbers.Remove(clientId);
         UpdateOwnership();
-        ConfirmDropClientRpc(clientId);
+        ConfirmDropClientRpc(clientId, forced);
     }
 
     [ClientRpc]
-    private void ConfirmDropClientRpc(ulong clientId)
+    private void ConfirmDropClientRpc(ulong clientId, bool forced)
     {
         grabbers.Remove(clientId);
+
+        // Avisa al jugador afectado para que baje las manos y deje de creer que lo sostiene.
+        if (forced) PlayerInteractor.NotifyLocalReleased(clientId, NetworkObjectId);
     }
 
     #endregion

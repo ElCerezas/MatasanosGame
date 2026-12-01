@@ -18,6 +18,8 @@ public class LanGame : MonoBehaviour
     UdpClient broadcaster, listener;
     float nextBroadcast;
     bool hosting;
+    // Solo apagamos la red al destruirnos si la arrancó este componente (no una sesión con Relay).
+    bool startedNetwork;
     readonly Dictionary<string, (string name, float lastSeen)> found = new();
 
     // NOVA VARIABLE: Controla si la interfície d'usuari es mostra o no
@@ -31,6 +33,7 @@ public class LanGame : MonoBehaviour
         if (NetworkManager.Singleton.StartHost())
         {
             hosting = true;
+            startedNetwork = true;
             broadcaster = new UdpClient { EnableBroadcast = true };
         }
     }
@@ -39,7 +42,7 @@ public class LanGame : MonoBehaviour
     {
         var utp = NetworkManager.Singleton.GetComponent<UnityTransport>();
         utp.SetConnectionData(ip, GamePort);
-        NetworkManager.Singleton.StartClient();
+        startedNetwork = NetworkManager.Singleton.StartClient();
     }
 
     public void StartSearching()
@@ -58,6 +61,7 @@ public class LanGame : MonoBehaviour
         }
 
         hosting = false;
+        startedNetwork = false;
 
         broadcaster?.Close();
         broadcaster = null;
@@ -140,7 +144,7 @@ public class LanGame : MonoBehaviour
         listener?.Close();
 
         // Assegurar el tancament de la xarxa si es destrueix l'objecte de sobte
-        if (NetworkManager.Singleton != null)
+        if (startedNetwork && NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening)
         {
             NetworkManager.Singleton.Shutdown();
         }

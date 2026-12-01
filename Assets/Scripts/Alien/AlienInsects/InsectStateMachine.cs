@@ -51,6 +51,13 @@ public class InsectStateMachine : NetworkBehaviour
         OnStateChanged(currentActiveState.Value, currentActiveState.Value);
     }
 
+    public override void OnNetworkDespawn()
+    {
+        currentActiveState.OnValueChanged -= OnStateChanged;
+        StopAtaqueSound();
+        base.OnNetworkDespawn();
+    }
+
     private void OnStateChanged(InsectStatesEnum oldState, InsectStatesEnum newState)
     {
         if (newState == InsectStatesEnum.Attack)
@@ -84,6 +91,14 @@ public class InsectStateMachine : NetworkBehaviour
     
     public void AttackPlayer()
     {
+        // El jugador puede haberse desconectado o despawneado mientras le atacamos.
+        if (detectedPlayer == null || !detectedPlayer.activeInHierarchy)
+        {
+            detectedPlayer = null;
+            ChangeState(new InsectWander(stateMachine, this));
+            return;
+        }
+
         Vector3 direccionPlayer = (detectedPlayer.transform.position - transform.position).normalized;
         rb.linearVelocity = direccionPlayer * attackSpeed;
     }
@@ -97,13 +112,15 @@ public class InsectStateMachine : NetworkBehaviour
             {
                 detectedPlayer = hit.gameObject;
                 ChangeState(new InsectAttack(stateMachine, this));
+                return;
             }
         }
     }
     
     public void WanderInsect()
     {
-        timer += Time.fixedDeltaTime;
+        // Se llama desde Update, así que el tiempo correcto es deltaTime.
+        timer += Time.deltaTime;
         if (timer >= 2f)
         {
             NewWanderDirection();

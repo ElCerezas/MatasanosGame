@@ -11,6 +11,11 @@ public class UIMultiplayerSessionManager : MonoBehaviour
 {
     public static ISession CurrentSession { get; private set; }
 
+    public static void ClearCurrentSession()
+    {
+        CurrentSession = null;
+    }
+
     [Header("Crear sesion")]
     [SerializeField] TMP_InputField sessionNameInput;
     [SerializeField] TMP_InputField sessionPasswordInput;

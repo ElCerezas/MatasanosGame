@@ -46,6 +46,10 @@ public class PlayerInteractor : NetworkBehaviour
 
     void Update()
     {
+        // Si el objeto que sostenía se destruyó (venda usada, bolsa explotada...), se suelta en local.
+        if (IsOwner && currentlyGrabbedItem != null && (currentlyGrabbedItem as UnityEngine.Object) == null)
+            ClearGrabState();
+
         if (!IsOwner || isRagdoll) return;
         InteractableOutline newOutline = null;
 
@@ -92,6 +96,33 @@ public class PlayerInteractor : NetworkBehaviour
         }
     }
     
+    void ClearGrabState()
+    {
+        currentlyGrabbedItem = null;
+        anim.SetBool("IsGrabbing", false);
+        StopAllCoroutines();
+        StartCoroutine(BlendIKWeight(0f));
+    }
+
+    public void OnGrabReleasedByServer(ulong networkObjectId)
+    {
+        if (!IsOwner || currentlyGrabbedItem == null) return;
+
+        bool destroyed = (currentlyGrabbedItem as UnityEngine.Object) == null;
+        if (destroyed || currentlyGrabbedItem.GetNetworkObjectID() == networkObjectId)
+            ClearGrabState();
+    }
+
+    public static void NotifyLocalReleased(ulong clientId, ulong networkObjectId)
+    {
+        var nm = NetworkManager.Singleton;
+        if (nm == null || nm.LocalClientId != clientId) return;
+
+        var player = nm.LocalClient?.PlayerObject;
+        if (player != null && player.TryGetComponent(out PlayerInteractor interactor))
+            interactor.OnGrabReleasedByServer(networkObjectId);
+    }
+
     IEnumerator BlendIKWeight(float target)
     {
         float start = leftHandIK.weight;

@@ -1,4 +1,5 @@
 ﻿using System.Collections;
+using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;
 
@@ -33,19 +34,40 @@ public class Sponge : NetworkBehaviour
     [SerializeField] private float soundInterval = 0.35f;
     private Coroutine scrubSoundCoroutine;
 
+    [Header("Network")]
+    [Tooltip("Cada cuánto se envía al servidor la limpieza acumulada, en vez de una RPC por frame.")]
+    [SerializeField] private float cleanSendInterval = 0.15f;
+    private readonly Dictionary<ulong, float> pendingClean = new();
+    private float nextCleanSendTime = 0f;
+    private bool lastSentScrubbing = false;
+
     private void Start()
     {
-        mat = sponjeRenderer.material;
+        EnsureMaterial();
     }
+
+    // OnNetworkSpawn puede ejecutarse antes que Start en objetos spawneados en runtime.
+    private void EnsureMaterial()
+    {
+        if (mat == null && sponjeRenderer != null)
+            mat = sponjeRenderer.material;
+    }
+
     public override void OnNetworkSpawn()
     {
-        dirtynes.OnValueChanged += (oldVal, newVal) =>
-        {
-            UpdateParticleColor(newVal);
-        };
+        dirtynes.OnValueChanged += OnDirtynessChanged;
+        isScrubbingSync.OnValueChanged += OnScrubbingChanged;
 
-        isScrubbingSync.OnValueChanged += (oldVal, newVal) =>
-        {
+        UpdateParticleColor(dirtynes.Value);
+    }
+
+    private void OnDirtynessChanged(float oldVal, float newVal)
+    {
+        UpdateParticleColor(newVal);
+    }
+
+    private void OnScrubbingChanged(bool oldVal, bool newVal)
+    {
             if (soapParticles != null)
             {
                 if (newVal && !soapParticles.isPlaying)
@@ -67,9 +89,6 @@ public class Sponge : NetworkBehaviour
                     scrubSoundCoroutine = null;
                 }
             }
-        };
-
-        UpdateParticleColor(dirtynes.Value);
     }
 
     private IEnumerator PlayScrubSoundRoutine()
@@ -87,6 +106,9 @@ public class Sponge : NetworkBehaviour
 
     public override void OnNetworkDespawn()
     {
+        dirtynes.OnValueChanged -= OnDirtynessChanged;
+        isScrubbingSync.OnValueChanged -= OnScrubbingChanged;
+        pendingClean.Clear();
         if (scrubSoundCoroutine != null) StopCoroutine(scrubSoundCoroutine);
         base.OnNetworkDespawn();
     }
@@ -103,11 +125,44 @@ public class Sponge : NetworkBehaviour
 
     void Update()
     {
-        if (!IsOwner) return;
+        if (!IsSpawned || !IsOwner) return;
 
         bool currentlyScrubbing = Time.time <= lastScrubTime + scrubTimeout;
-        if (isScrubbingSync.Value != currentlyScrubbing)
+        // Comparamos con lo último enviado, no con la NetworkVariable, para no mandar una RPC por frame mientras llega la respuesta.
+        if (lastSentScrubbing != currentlyScrubbing)
+        {
+            lastSentScrubbing = currentlyScrubbing;
             UpdateScrubbingRpc(currentlyScrubbing);
+        }
+
+        if (pendingClean.Count > 0 && Time.time >= nextCleanSendTime)
+            FlushPendingClean();
+    }
+
+    private void FlushPendingClean()
+    {
+        nextCleanSendTime = Time.time + cleanSendInterval;
+        foreach (var kv in pendingClean)
+            CleanPuddleRpc(kv.Key, kv.Value);
+        pendingClean.Clear();
+    }
+
+    protected override void OnOwnershipChanged(ulong previous, ulong current)
+    {
+        base.OnOwnershipChanged(previous, current);
+        // Si perdemos la propiedad, enviamos lo pendiente y dejamos de marcar que frotamos.
+        if (!IsOwner)
+        {
+            if (pendingClean.Count > 0 && IsSpawned)
+            {
+                foreach (var kv in pendingClean)
+                    CleanPuddleRpc(kv.Key, kv.Value);
+            }
+            pendingClean.Clear();
+            if (lastSentScrubbing && IsSpawned)
+                UpdateScrubbingRpc(false);
+            lastSentScrubbing = false;
+        }
     }
     void OnTriggerStay(Collider other)
     {
@@ -126,8 +181,10 @@ public class Sponge : NetworkBehaviour
 
                 if (dirtynes.Value >= 1f) return;
 
-                float amountToClean = cleanPercent * Time.deltaTime;
-                CleanPuddleRpc(bP.GetNetworkObjectID(), amountToClean);
+                float amountToClean = cleanPercent * Time.fixedDeltaTime;
+                ulong puddleId = bP.GetNetworkObjectID();
+                pendingClean.TryGetValue(puddleId, out float accumulated);
+                pendingClean[puddleId] = accumulated + amountToClean;
             }
         }
     }
@@ -164,9 +221,14 @@ public class Sponge : NetworkBehaviour
             new GradientAlphaKey[] { new GradientAlphaKey(1f, 0.0f), new GradientAlphaKey(1f, 1.0f) }
         );
 
-        ParticleSystem.MainModule mainModule = soapParticles.main;
-        mainModule.startColor = new ParticleSystem.MinMaxGradient(gradient);
-        mat.SetFloat("_DetailAlbedoMapScale", dirtynes.Value);
+        if (soapParticles != null)
+        {
+            ParticleSystem.MainModule mainModule = soapParticles.main;
+            mainModule.startColor = new ParticleSystem.MinMaxGradient(gradient);
+        }
+
+        EnsureMaterial();
+        if (mat != null) mat.SetFloat("_DetailAlbedoMapScale", dirtLevel);
     }
 
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]

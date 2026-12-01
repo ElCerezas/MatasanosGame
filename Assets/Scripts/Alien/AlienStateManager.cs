@@ -9,7 +9,7 @@ public class AlienStateManager : NetworkBehaviour
 {
     private StateMachine stateMachine;
     public NetworkVariable<AlienStateEnum> currentActiveState = new NetworkVariable<AlienStateEnum>();
-    int currentPlayers = 1;
+    private bool matchFinished = false;
 
     [Header("Health Settings")]
     [SerializeField] private NetworkVariable<float> currentHealth = new NetworkVariable<float>(100f);
@@ -83,7 +83,6 @@ public class AlienStateManager : NetworkBehaviour
         {
             currentHealth.Value = maxHealth;
             isAlterated.Value = true;
-            currentPlayers = GameObject.FindGameObjectsWithTag("Player").Length;
         }
         else
         {
@@ -160,11 +159,13 @@ public class AlienStateManager : NetworkBehaviour
 
     private void OnVictoryEvent(VictoryEvent @event)
     {
+        matchFinished = true;
         alienAnimator.SetBool("Healed", true);
     }
 
     private void OnDienteUnSnapped(OnDienteUnSnap e)
     {
+        if (!IsServer) return;
         if (e.UnSnappedTooth.CompareTag("GoodTeeth"))
         {
             estornudoComponent.ExecuteEstornudo();
@@ -188,6 +189,7 @@ public class AlienStateManager : NetworkBehaviour
         EventBus.Unsubscribe<OnWoundFocoHealStarted>(WoundIsBeingHealed);
         EventBus.Unsubscribe<OnWoundFocoHealEnded>(WoundHealingEnded);
         EventBus.Unsubscribe<OnDienteUnSnap>(OnDienteUnSnapped);
+        EventBus.Unsubscribe<VictoryEvent>(OnVictoryEvent);
         base.OnNetworkDespawn();
     }
 
@@ -216,6 +218,7 @@ public class AlienStateManager : NetworkBehaviour
         }
 
         if (!IsServer || stateMachine == null) return;
+        if (matchFinished || currentActiveState.Value == AlienStateEnum.Dead) return;
 
         if (stateMachine.CurrentState == null)
         {
@@ -252,6 +255,7 @@ public class AlienStateManager : NetworkBehaviour
 
     private void ChangeState(State newState)
     {
+        if (!IsServer) return;
         if (currentActiveState.Value == AlienStateEnum.Dead) return;
 
         stateMachine.ChangeState(newState);
@@ -271,14 +275,16 @@ public class AlienStateManager : NetworkBehaviour
         if (damageTimer >= damageRate)
         {
             damageTimer -= damageRate;
-            Debug.Log(damageAmount * (currentPlayers / 4));
-            TakeDamage(damageAmount* (currentPlayers / 4));
+            // Escala el daño con el número de jugadores conectados (1 jugador = 25%, 4 = 100%).
+            int players = Mathf.Clamp(NetworkManager.ConnectedClientsIds.Count, 1, 4);
+            TakeDamage(damageAmount * (players / 4f));
         }
     }
 
     public void TakeDamage(float damage)
     {
         if (!IsServer) return;
+        if (currentActiveState.Value == AlienStateEnum.Dead) return;
 
         float multiplier = !isBloodbagFull.Value ? criticalDamageMultiplier : 1f;
         currentHealth.Value -= (damage * multiplier);
@@ -356,6 +362,7 @@ public class AlienStateManager : NetworkBehaviour
 
     private void OnTaraHealed(TaraHealedEvent data)
     {
+        if (!IsServer) return;
         if (currentActiveState.Value == AlienStateEnum.Inquieto)
         {
             ChangeState(new AlteredState(this.stateMachine, this));
@@ -364,18 +371,21 @@ public class AlienStateManager : NetworkBehaviour
 
     public void WoundCreated()
     {
+        if (!IsServer) return;
         if (currentActiveState.Value == AlienStateEnum.Desangrado) return;
         ChangeState(new AlteredState(this.stateMachine, this));
     }
 
     private void WoundIsBeingHealed(OnWoundFocoHealStarted started)
     {
+        if (!IsServer) return;
         if (currentActiveState.Value == AlienStateEnum.Desangrado) return;
         ChangeState(new QuejidoConstanteState(this.stateMachine));
     }
 
     private void WoundHealingEnded(OnWoundFocoHealEnded ended)
     {
+        if (!IsServer) return;
         if (currentActiveState.Value == AlienStateEnum.Desangrado) return;
         if (currentCalmant.Value > 0)
         {
